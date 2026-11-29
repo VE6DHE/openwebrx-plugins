@@ -1,0 +1,15 @@
+# Example systemd *user* service for rig_bridge.py
+#   1. copy rig_bridge.py to ~/rig_bridge/ and edit the ExecStart line below
+#   2. cp rig-bridge.service ~/.config/systemd/user/
+#   3. systemctl --user daemon-reload && systemctl --user enable --now rig-bridge
+#   (optional: loginctl enable-linger $USER  to start it at boot without logging in)
+[Unit]
+Description=Rig bridge for the OpenWebRX+ rig_sync plugin
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/rig_bridge/rig_bridge.py --model 1037 --device /dev/ttyUSB0 --baud 38400 --allow-origin http://localhost:8073
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
