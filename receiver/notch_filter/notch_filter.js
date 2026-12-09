@@ -14,7 +14,7 @@
  */
 Plugins.notch_filter = Plugins.notch_filter || {};
 Plugins.notch_filter.no_css = true;
-Plugins.notch_filter._version = 1.0;
+Plugins.notch_filter._version = 1.1;
 
 (function () {
   var MIN_HZ = 100, MAX_HZ = 4000;
@@ -24,6 +24,9 @@ Plugins.notch_filter._version = 1.0;
   var COMB_LO = 150, COMB_HI = 3500;                        // comb works in the voice band
   var COMB_MIN_SPACING = 60, COMB_MAX_SPACING = 1000;
   var COMB_MIN_LINES = 4;                                   // need at least this many evenly spaced tones
+  var COMB_MIN_SCORE = 7;   // dB for a STRONG tone; the spacing must come from two strong tones
+  var COMB_WEAK_SCORE = 5;  // dB for a weak tone: it only counts if it sits exactly on the comb
+                            // (catches weak whines with only 2 strong lines; voices still don't lock)
   var COMB_HOLD_MS = 10000;                                 // keep the comb this long after it is lost
 
   var st = { on: false, auto: false, freq: 1000, width: 'narrow', comb: false };
@@ -159,8 +162,9 @@ Plugins.notch_filter._version = 1.0;
   // spacing (their difference, or a fraction of it); keep the spacing/offset that
   // lines up the most peaks, weighted by how strong they are.
   function combDetect(hzPerBin) {
-    var pk = findPeaks(avgSlow, hzPerBin, COMB_LO, COMB_HI, 8);
+    var pk = findPeaks(avgSlow, hzPerBin, COMB_LO, COMB_HI, Math.min(COMB_MIN_SCORE, COMB_WEAK_SCORE));
     if (pk.length < COMB_MIN_LINES) return null;
+    if (pk.filter(function (p) { return p.s >= COMB_MIN_SCORE; }).length < 2) return null;
     pk.sort(function (x, y) { return y.s - x.s; });
     pk = pk.slice(0, 30);
     var tol = Math.max(4, hzPerBin * 0.9);
@@ -170,20 +174,25 @@ Plugins.notch_filter._version = 1.0;
         if (j === i) continue;
         var diff = pk[j].f - pk[i].f;
         if (diff <= 0) continue;
+        if (pk[i].s < COMB_MIN_SCORE || pk[j].s < COMB_MIN_SCORE) continue;   // spacing from two strong tones
         for (var m = 1; m <= 4; m++) {
           var S = diff / m;
           if (S < COMB_MIN_SPACING || S > COMB_MAX_SPACING) continue;
           // score this comb anchored on peak i
-          var hits = [], weight = 0;
+          var hits = [], weight = 0, strong = 0;
           for (var q = 0; q < pk.length; q++) {
             var kf = (pk[q].f - pk[i].f) / S, kr = Math.round(kf);
-            if (Math.abs(kf - kr) * S <= tol) { hits.push({ k: kr, f: pk[q].f }); weight += pk[q].s; }
+            if (Math.abs(kf - kr) * S <= tol) {
+              hits.push({ k: kr, f: pk[q].f });
+              weight += pk[q].s - COMB_WEAK_SCORE + 1;          // weak tones add little; strong ones decide
+              if (pk[q].s >= COMB_MIN_SCORE) strong++;
+            }
           }
-          if (hits.length < COMB_MIN_LINES) continue;
+          if (hits.length < COMB_MIN_LINES || strong < 2) continue;
           // penalise tiny spacings that "explain" peaks only because they are dense
           var expected = (COMB_HI - COMB_LO) / S;
           var fill = hits.length / expected;
-          var score = weight * Math.min(1, fill * 2);
+          var score = weight * Math.min(1, fill * 4);           // only very dense spacings are penalised
           if (!best || score > best.score) best = { score: score, hits: hits };
         }
       }

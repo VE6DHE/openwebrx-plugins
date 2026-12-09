@@ -28,6 +28,10 @@ Adds one row under the **NR** line in the receiver panel:
 A new comb must be seen the same way for 3 seconds before it is used, so voices (which also have evenly
 spaced harmonics, but moving ones) don't trigger it. It releases 10 s after the interference stops.
 
+The spacing is set by two clearly audible tones (7 dB or more above the noise next to them); fainter
+tones (5 dB or more) are added only when they sit exactly on that spacing. This lets Comb lock onto
+weak whines where only two lines stand out, without locking onto random noise peaks.
+
 ### Measured
 On a real S8 whine on 80 m (tones every 275 Hz, 3.7515 MHz LSB): **Auto/single notch about 4 dB, Comb 10–17 dB (Narrow)
 and up to about 29 dB (Wide)**, with voice left mostly untouched on Narrow.
