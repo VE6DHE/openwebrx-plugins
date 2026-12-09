@@ -14,7 +14,7 @@
  */
 Plugins.notch_filter = Plugins.notch_filter || {};
 Plugins.notch_filter.no_css = true;
-Plugins.notch_filter._version = 1.1;
+Plugins.notch_filter._version = 1.2;
 
 (function () {
   var MIN_HZ = 100, MAX_HZ = 4000;
@@ -37,6 +37,8 @@ Plugins.notch_filter._version = 1.1;
   var comb = null;            // { spacing, offset, lines: [hz...] }
   var combLastSeen = 0, combPending = null, combPendingCount = 0;
   var COMB_CONFIRM = 3;                                     // checks (1 s apart) a new comb must hold
+  var COMB_KEEP_LINES = 2;    // a locked comb is kept while at least this many of its tones are still seen
+  var COMB_SWITCH_MS = 4000;  // a different comb may only replace a locked one after it is gone this long
 
   // ---------- UI ----------
   var css = document.createElement('style');
@@ -212,6 +214,17 @@ Plugins.notch_filter._version = 1.1;
     return { spacing: S2, offset: a2, lines: lines, matched: n };
   }
 
+  // Is the locked comb still there? Count current peaks (even weak ones) that sit on
+  // its notch positions. Used to keep the lock while a voice is on top of the whine.
+  function combStillThere(cmb, hzPerBin) {
+    var pk = findPeaks(avgSlow, hzPerBin, COMB_LO, COMB_HI, COMB_WEAK_SCORE);
+    var tol = Math.max(4, hzPerBin * 0.9), hits = 0;
+    pk.forEach(function (p) {
+      for (var i = 0; i < cmb.lines.length; i++) if (Math.abs(p.f - cmb.lines[i]) <= tol) { hits++; break; }
+    });
+    return hits >= COMB_KEEP_LINES;
+  }
+
   function track() {
     if (!analyser || (!st.auto && !st.comb)) return;
     var bins = analyser.frequencyBinCount, cur = new Float32Array(bins);
@@ -230,15 +243,21 @@ Plugins.notch_filter._version = 1.1;
       // A real buzz keeps exactly the same spacing; a voice's pitch keeps moving.
       // So a NEW comb must be seen the same way COMB_CONFIRM checks in a row before
       // it is used. Small drift of an already-locked comb is followed at once.
+      // compare the offset modulo the spacing: the same comb can be anchored on any of its tones
       var same = function (x, y, ds, da) {
-        return x && y && Math.abs(x.spacing - y.spacing) <= ds && Math.abs(x.offset - y.offset) <= da;
+        if (!x || !y || Math.abs(x.spacing - y.spacing) > ds) return false;
+        var d = Math.abs(x.offset - y.offset) % x.spacing;
+        return Math.min(d, x.spacing - d) <= da;
       };
+      // Locked comb still visible (even under a voice)? Then keep it and ignore other combs.
+      var kept = comb && combStillThere(comb, hzPerBin);
+      if (kept) combLastSeen = now;
       if (c) {
         if (comb && same(c, comb, 2, 10)) {
           combLastSeen = now; combPending = null;
           if (Math.abs(c.spacing - comb.spacing) > 0.3 || Math.abs(c.offset - comb.offset) > 1.5 ||
               c.lines.length !== comb.lines.length) { comb = c; applyComb(); refreshUI(); }
-        } else {
+        } else if (!comb || now - combLastSeen > COMB_SWITCH_MS) {
           if (same(c, combPending, 1, 3)) combPendingCount++; else { combPending = c; combPendingCount = 1; }
           if (combPendingCount >= COMB_CONFIRM) {
             comb = c; combLastSeen = now; combPending = null; applyComb(); refreshUI();

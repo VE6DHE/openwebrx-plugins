@@ -26,7 +26,12 @@ Adds one row under the **NR** line in the receiver panel:
 * **Green "Comb 275"**: locked; the number is the tone spacing in Hz. Hover to see every notched frequency.
 
 A new comb must be seen the same way for 3 seconds before it is used, so voices (which also have evenly
-spaced harmonics, but moving ones) don't trigger it. It releases 10 s after the interference stops.
+spaced harmonics, but moving ones) don't trigger it.
+
+Once locked, Comb stays locked as long as the interference tones are still there, even when someone
+is talking on top of them: a voice can't take the lock over, and the notches don't drop out during
+the conversation. A different comb can only replace it after the old one has been gone for 4 s.
+Comb releases about 10-15 s after the interference stops.
 
 The spacing is set by two clearly audible tones (7 dB or more above the noise next to them); fainter
 tones (5 dB or more) are added only when they sit exactly on that spacing. This lets Comb lock onto
@@ -49,6 +54,17 @@ Plugins.load('notch_filter');
 * It needs no server changes, and works over http and https (it uses standard Web Audio `BiquadFilterNode`s).
 * It removes tones only. It can't remove clicks or impulse noise; use the radio's noise blanker for those.
 * After retuning in SSB the interference changes pitch: Auto and Comb follow it, a manual notch must be moved.
+
+## Changes
+
+* **1.2** - Comb no longer drops out when someone talks on the same frequency as the whine.
+  Before, the lock was only refreshed while the whine was the strongest pattern in the audio; a voice
+  could take over for a moment, so the whine came back briefly and the voice got partly notched.
+  Now Comb keeps its lock as long as the whine's own tones are still present underneath, and only
+  switches to a different pattern after the whine has been gone for 4 seconds.
+* **1.1** - Comb locks onto weak whines where only two lines stand out clearly (fainter lines count
+  when they sit exactly on the spacing).
+* **1.0** - First release: Notch, Auto and Comb.
 
 ## License
 MIT
