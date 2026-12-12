@@ -146,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
                     mode = q["mode"][0].upper()
                     if mode not in MODES:
                         return self._send(400, {"ok": False, "error": "bad mode"})
-                    res["ok"] &= ok(rig("M " + mode + " 0"))
+                    res["ok"] &= ok(rig("M " + mode + " -1"))
                 if "freq" in q:
                     f = int(float(q["freq"][0]))
                     if not (args.min_freq <= f <= args.max_freq):

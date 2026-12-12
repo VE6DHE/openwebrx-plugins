@@ -17,7 +17,7 @@
  */
 Plugins.rig_sync = Plugins.rig_sync || {};
 Plugins.rig_sync.no_css = true;
-Plugins.rig_sync._version = 1.0;
+Plugins.rig_sync._version = 1.1;
 
 (function () {
   const CFG = window.RIG_SYNC_CONFIG || {};
@@ -116,11 +116,13 @@ Plugins.rig_sync._version = 1.0;
         applyRigToOwrx(st);                       // radio wins (dial turned, or first sync)
       } else if (owrxChanged && syncMode === 'two') {
         let q = '?freq=' + ow.f;
-        if (ow.m && ow.m !== st.mode) q += '&mode=' + ow.m;
+        // CWR/FMN have no OWRX equivalent: count them as CW/FM so they aren't re-sent every retune
+        const rigM = { CWR: 'CW', FMN: 'FM' }[st.mode] || st.mode;
+        if (ow.m && ow.m !== rigM) q += '&mode=' + ow.m;
         const r = await bridge('/set' + q);
         if (r.ok) {
           show(fmt(ow.f) + ' ' + (ow.m || st.mode), '#2a2');
-          st.freq = ow.f; if (ow.m) st.mode = ow.m;   // what we just set
+          st.freq = ow.f; if (ow.m && ow.m !== rigM) st.mode = ow.m;   // what we just set
         } else {
           show('radio refused: ' + (r.error || 'error'), '#c00');
         }
